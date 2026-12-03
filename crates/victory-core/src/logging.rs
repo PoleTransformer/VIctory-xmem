@@ -10,12 +10,7 @@ use tracing_subscriber::filter::LevelFilter;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
-/// The most verbose level this build can log.
-const CAP: LevelFilter = if cfg!(feature = "diagnostics") {
-    LevelFilter::TRACE
-} else {
-    LevelFilter::INFO
-};
+const CAP: LevelFilter = LevelFilter::TRACE;
 
 pub fn init(default_level: &str) {
     let filter = std::env::var("VICTORY_LOG")
