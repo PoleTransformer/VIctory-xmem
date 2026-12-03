@@ -373,7 +373,7 @@ fn watch_menus(base: usize) {
             .collect();
         let map_move = find_action(base, MAP_MOVE_ACTION, &mut map_move_ptr);
         let map_acc = find_action(base, MAP_ACCEPT_ACTION, &mut map_acc_ptr);
-        let menu = !action_active(play);
+        let menu = is_in_menu(base);
         let map = menu && (action_active(map_move) || action_active(map_acc));
         let veh = !menu && action_active(find_action(base, VEH_ACCEL_ACTION, &mut veh_ptr));
         let wheel = action_active(find_action(base, RADIAL_SLOT_NEXT, &mut rad_next_ptr))
@@ -911,6 +911,29 @@ fn resolve_active_sources(base: usize, actions: &[u32], in_menu: bool,) -> Optio
     None
 }
 
+// Returns whether the title is currently in a menu, based on INPUT_MOVE_UP_ONLY.
+// SAFETY (both): the title's action array and its objects, read only.
+fn is_in_menu(base: usize) -> bool {
+    let read32 = |at: usize| unsafe {
+        std::ptr::read_volatile(at as *const u32)
+    };
+    let read = |at: usize| unsafe {
+        std::ptr::read_volatile(at as *const usize)
+    };
+
+    let count = read32(base + ACTION_COUNT) as usize;
+    let array = read(base + ACTION_ARRAY);
+
+    if count == 0 || array == 0 {
+        return false;
+    }
+
+    (0..count)
+        .map(|i| array + i * 0x160)
+        .find(|&a| read32(a + 0x128) == PLAY_ACTION)
+        .is_some_and(|a| read32(a + 0x158) & 2 == 0)
+}
+
 /// A key event, as the action it stands for: of the key's actions, the first the title has active
 /// right now (+0x158 bit 2), sent as that action's own pad source to the title's buffer, combining
 /// simultaneous held keys cleanly (so W+S / A+D never cancel each other dead on release).
@@ -930,17 +953,7 @@ unsafe fn translate(me: &Relay, e: &Event) {
         (play.clone(), menu.clone())
     };
     let base = IMAGE.load(Ordering::Relaxed);
-    // SAFETY (both): the title's action array and its objects, read only.
-    let read32 = |at: usize| unsafe { std::ptr::read_volatile(at as *const u32) };
-    let read = |at: usize| unsafe { std::ptr::read_volatile(at as *const usize) };
-    let in_menu = {
-        let count = read32(base + ACTION_COUNT) as usize;
-        let array = read(base + ACTION_ARRAY);
-        (0..count)
-            .map(|i| array + i * 0x160)
-            .find(|&a| read32(a + 0x128) == PLAY_ACTION)
-            .is_some_and(|a| read32(a + 0x158) & 2 == 0)
-    };
+    let in_menu = is_in_menu(base);
     tracing::debug!(
         target: "keyboard_events",
         key = format_args!("{key:#x}"),
