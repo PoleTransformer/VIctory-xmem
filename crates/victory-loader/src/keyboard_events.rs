@@ -581,7 +581,7 @@ fn retranslate_held(base: usize, in_menu: bool) {
         } else {
             play.clone()
         };
-        let Some((_, new_sources)) = resolve_active_sources(base, &actions) else {
+        let Some((_, new_sources)) = resolve_active_sources(base, &actions, in_menu) else {
             continue;
         };
         let old_sources: Vec<(u32, bool, f32)> = held
@@ -741,7 +741,7 @@ const CHORD_ENTRY_VTABLE: usize = 0x65b_4e00;
 /// Finds the first active action in `actions` that has pad binding record(s) (`0x3000..=0x3013`).
 /// Returns `(action_id, vec![(pad_source, is_axis, value), ...])` — 1 source for normal OR entries,
 /// or all sources in the chord for `CHORD_ENTRY_VTABLE` entries so holding the PC key holds the full chord.
-fn resolve_active_sources(base: usize, actions: &[u32]) -> Option<(u32, Vec<(u32, bool, f32)>)> {
+fn resolve_active_sources(base: usize, actions: &[u32], in_menu: bool,) -> Option<(u32, Vec<(u32, bool, f32)>)> {
     // SAFETY (both): the title's action array and its objects, read only.
     let read32 = |at: usize| unsafe { std::ptr::read_volatile(at as *const u32) };
     let read = |at: usize| unsafe { std::ptr::read_volatile(at as *const usize) };
@@ -831,7 +831,19 @@ fn resolve_active_sources(base: usize, actions: &[u32]) -> Option<(u32, Vec<(u32
             );
             continue;
         };
-        if !(read32(action + 0x158) & 2 != 0 || read32(action + 0x158) & 8 != 0) || read32(action + 4) == 0 || read(action + 8) == 0 {
+
+        let state = read32(action + 0x158);
+
+        let eligible = if in_menu {
+            state & (2 | 8) != 0
+        } else {
+            state & 2 != 0
+        };
+
+        if !eligible
+            || read32(action + 4) == 0
+            || read(action + 8) == 0
+        {
             continue;
         }
         let entry = read(read(action + 8));
@@ -1005,7 +1017,7 @@ unsafe fn translate(me: &Relay, e: &Event) {
             if held.iter().any(|h| h.key == key) {
                 return;
             }
-            if let Some((id, sources)) = resolve_active_sources(base, &actions) {
+            if let Some((id, sources)) = resolve_active_sources(base, &actions, in_menu) {
                 tracing::debug!(
                     target: "keyboard_events",
                     action = format_args!("{id:#010x}"),
