@@ -176,18 +176,18 @@ const WALK_HOLD: u32 = joaat("VERTEX_WALK_HOLD");
 const WALK_SCALE: f32 = 0.42;
 
 const MENU_ACTIONS: [u32; 12] = [
-    joaat("INPUT_FRONTEND_ACCEPT"),
-    joaat("INPUT_FRONTEND_CANCEL"),
-    joaat("INPUT_FRONTEND_UP"),
-    joaat("INPUT_FRONTEND_DOWN"),
-    joaat("INPUT_GAME_MENU_ACCEPT"),
-    joaat("INPUT_GAME_MENU_CANCEL"),
-    joaat("INPUT_GAME_MENU_UP"),
-    joaat("INPUT_GAME_MENU_DOWN"),
-    joaat("INPUT_MAP_MENU_ACCEPT"),
-    joaat("INPUT_MAP_MENU_CANCEL"),
-    joaat("INPUT_CURSOR_ACCEPT"),
-    joaat("INPUT_FRONTEND_MAP_MOVE_LR"),
+    joaat("INPUT_FRONTEND_ACCEPT"), //0xc7b5340a
+    joaat("INPUT_FRONTEND_CANCEL"), //0x156f7119
+    joaat("INPUT_FRONTEND_UP"), //0x6319db71
+    joaat("INPUT_FRONTEND_DOWN"), //0x05ca7c52
+    joaat("INPUT_GAME_MENU_ACCEPT"), //0x43dbf61f
+    joaat("INPUT_GAME_MENU_CANCEL"), //0x308588e6
+    joaat("INPUT_GAME_MENU_UP"), //0x911cb09e
+    joaat("INPUT_GAME_MENU_DOWN"), //0x4403f97f
+    joaat("INPUT_MAP_MENU_ACCEPT"), //0x8dddc16e
+    joaat("INPUT_MAP_MENU_CANCEL"), //0xb28245d7
+    joaat("INPUT_CURSOR_ACCEPT"), //0x9d2aea88
+    joaat("INPUT_FRONTEND_MAP_MOVE_LR"), //0x6140af6c
 ];
 
 /// The title is in a menu (pause menu, map...): [`PLAY_ACTION`] inactive, polled every 50 ms
@@ -747,7 +747,25 @@ fn resolve_active_sources(base: usize, actions: &[u32]) -> Option<(u32, Vec<(u32
     let read = |at: usize| unsafe { std::ptr::read_volatile(at as *const usize) };
     let count = read32(base + ACTION_COUNT) as usize;
     let array = read(base + ACTION_ARRAY);
+
+    tracing::debug!(
+        target: "keyboard_events",
+        base = format_args!("{base:#x}"),
+        count,
+        array = format_args!("{array:#x}"),
+        candidates = ?actions.iter()
+            .map(|id| format!("{id:#010x}"))
+            .collect::<Vec<_>>(),
+        "resolve_active_sources: BEGIN"
+    );
+
     if count == 0 || array == 0 {
+        tracing::warn!(
+            target: "keyboard_events",
+            count,
+            array = format_args!("{array:#x}"),
+            "resolve_active_sources: action array unavailable"
+        );
         return None;
     }
     for &id in actions {
@@ -755,6 +773,11 @@ fn resolve_active_sources(base: usize, actions: &[u32]) -> Option<(u32, Vec<(u32
             .map(|i| array + i * 0x160)
             .find(|&a| read32(a + 0x128) == id)
         else {
+            tracing::warn!(
+                target: "keyboard_events",
+                id = format_args!("{id:#010x}"),
+                "resolve_active_sources: action NOT FOUND"
+            );
             continue;
         };
         if read32(action + 0x158) & 2 == 0 || read32(action + 4) == 0 || read(action + 8) == 0 {
@@ -790,6 +813,11 @@ fn resolve_active_sources(base: usize, actions: &[u32]) -> Option<(u32, Vec<(u32
             }
         }
         if !out.is_empty() {
+            tracing::debug!(
+                target: "keyboard_events",
+                action = format_args!("{id:#010x}"),
+                "SELECTED action for keyboard input"
+            );
             return Some((id, out));
         }
     }
@@ -826,6 +854,13 @@ unsafe fn translate(me: &Relay, e: &Event) {
             .find(|&a| read32(a + 0x128) == PLAY_ACTION)
             .is_some_and(|a| read32(a + 0x158) & 2 == 0)
     };
+    tracing::debug!(
+        target: "keyboard_events",
+        key = format_args!("{key:#x}"),
+        in_menu,
+        in_vehicle = IN_VEHICLE.load(Ordering::Relaxed),
+        "keyboard translation context"
+    );
     // In play only the play actions; in a menu the menu actions first.
     let actions: Vec<u32> = if in_menu {
         menu.iter().chain(play.iter()).copied().collect()
@@ -896,6 +931,12 @@ unsafe fn translate(me: &Relay, e: &Event) {
                 return;
             }
             if let Some((id, sources)) = resolve_active_sources(base, &actions) {
+                tracing::debug!(
+                    target: "keyboard_events",
+                    action = format_args!("{id:#010x}"),
+                    sources = ?sources,
+                    "resolve_active_sources SUCCESS"
+                );
                 if !in_menu {
                     if matches!(id, OPEN_WHEEL_ACTION | OPEN_EMOTE_WHEEL | SELECT_ITEM_WHEEL) {
                         *WHEEL_HOLD.lock().unwrap_or_else(|p| p.into_inner()) =
@@ -916,6 +957,16 @@ unsafe fn translate(me: &Relay, e: &Event) {
                 if SAID.fetch_add(1, Ordering::Relaxed) < 200 {
                     tracing::info!(target: "keyboard_events", key = format_args!("{key:#x}"), action = format_args!("{id:#010x}"), source = format_args!("{source:#x}"), chord, value, "key sent as its active action's pad source");
                 }
+            } else {
+                tracing::warn!(
+                    target: "keyboard_events",
+                    key = format_args!("{key:#x}"),
+                    in_menu,
+                    actions = ?actions.iter()
+                        .map(|id| format!("{id:#010x}"))
+                        .collect::<Vec<_>>(),
+                    "resolve_active_sources FAILED"
+                );
             }
         }
         11 => {
