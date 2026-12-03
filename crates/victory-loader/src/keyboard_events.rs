@@ -175,6 +175,21 @@ const WALK_TOGGLE: u32 = joaat("VERTEX_WALK_TOGGLE");
 const WALK_HOLD: u32 = joaat("VERTEX_WALK_HOLD");
 const WALK_SCALE: f32 = 0.42;
 
+const MENU_ACTIONS: [u32; 12] = [
+    joaat("INPUT_FRONTEND_ACCEPT"),
+    joaat("INPUT_FRONTEND_CANCEL"),
+    joaat("INPUT_FRONTEND_UP"),
+    joaat("INPUT_FRONTEND_DOWN"),
+    joaat("INPUT_GAME_MENU_ACCEPT"),
+    joaat("INPUT_GAME_MENU_CANCEL"),
+    joaat("INPUT_GAME_MENU_UP"),
+    joaat("INPUT_GAME_MENU_DOWN"),
+    joaat("INPUT_MAP_MENU_ACCEPT"),
+    joaat("INPUT_MAP_MENU_CANCEL"),
+    joaat("INPUT_CURSOR_ACCEPT"),
+    joaat("INPUT_FRONTEND_MAP_MOVE_LR"),
+];
+
 /// The title is in a menu (pause menu, map...): [`PLAY_ACTION`] inactive, polled every 50 ms
 /// while native keys are on.
 pub static IN_MENU: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -325,6 +340,7 @@ fn watch_menus(base: usize) {
     let mut rad_prev_ptr = 0usize;
     let mut rad_tab_ptr = 0usize;
     let mut was_veh = false;
+    let mut menu_ptrs = [0usize; MENU_ACTIONS.len()];
     loop {
         let ramp_running = STEER_RAMP.lock().unwrap_or_else(|p| p.into_inner()).active;
         std::thread::sleep(std::time::Duration::from_millis(if ramp_running {
@@ -350,23 +366,36 @@ fn watch_menus(base: usize) {
         if play == 0 {
             continue;
         }
-        let menu = !action_active(play);
+        let navs: Vec<u32> = MENU_ACTIONS
+            .iter()
+            .zip(menu_ptrs.iter_mut())
+            .filter_map(|(&id, cached)| action_active(find_action(base, id, cached)).then_some(id))
+            .collect();
         let map_move = find_action(base, MAP_MOVE_ACTION, &mut map_move_ptr);
         let map_acc = find_action(base, MAP_ACCEPT_ACTION, &mut map_acc_ptr);
+        let menu = !action_active(play);
         let map = menu && (action_active(map_move) || action_active(map_acc));
         let veh = !menu && action_active(find_action(base, VEH_ACCEL_ACTION, &mut veh_ptr));
-        let wheel = !menu
-            && (action_active(find_action(base, RADIAL_SLOT_NEXT, &mut rad_next_ptr))
+        let wheel = action_active(find_action(base, RADIAL_SLOT_NEXT, &mut rad_next_ptr))
                 || action_active(find_action(base, RADIAL_SLOT_PREV, &mut rad_prev_ptr))
                 || action_active(find_action(base, SELECT_NEXT_WHEEL, &mut rad_tab_ptr))
-                || wheel_hold_active(now));
+                || wheel_hold_active(now);
 
         let menu_changed = IN_MENU.swap(menu, Ordering::Relaxed) != menu;
         let map_changed = IN_MAP.swap(map, Ordering::Relaxed) != map;
         let wheel_changed = IN_WHEEL.swap(wheel, Ordering::Relaxed) != wheel;
         IN_VEHICLE.store(veh, Ordering::Relaxed);
         if menu_changed || map_changed || wheel_changed {
-            tracing::info!(target: "keyboard_events", menu, map, wheel, veh, "input context changed");
+            tracing::info!(
+                target: "keyboard_events",
+                menu,
+                map,
+                wheel,
+                veh,
+                walking = action_active(play),
+                menu_actions = ?navs.iter().map(|id| format!("{id:#010x}")).collect::<Vec<_>>(),
+                "input context changed"
+            );
         }
         if menu_changed {
             WALKING.store(false, Ordering::Relaxed);
