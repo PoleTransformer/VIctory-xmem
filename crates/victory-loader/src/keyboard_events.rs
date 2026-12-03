@@ -768,6 +768,57 @@ fn resolve_active_sources(base: usize, actions: &[u32]) -> Option<(u32, Vec<(u32
         );
         return None;
     }
+
+    for &id in actions {
+    let action = (0..count)
+        .map(|i| array + i * 0x160)
+        .find(|&a| read32(a + 0x128) == id);
+
+        match action {
+            Some(action) => {
+                let state = read32(action + 0x158);
+                let binding_count = read32(action + 4);
+                let binding_ptr = read(action + 8);
+
+                tracing::debug!(
+                    target: "keyboard_events",
+                    id = format_args!("{id:#010x}"),
+                    action = format_args!("{action:#x}"),
+                    state = format_args!("{state:#010x}"),
+                    active = state & 2 != 0,
+                    bit_3 = state & 8 != 0,
+                    binding_count,
+                    binding_ptr = format_args!("{binding_ptr:#x}"),
+                    "resolve_active_sources MENU ACTION DIAGNOSTIC"
+                );
+
+                if binding_ptr != 0 {
+                    let entry = read(binding_ptr);
+                    let entry_vtable = if entry != 0 {
+                        read(entry)
+                    } else {
+                        0
+                    };
+
+                    tracing::debug!(
+                        target: "keyboard_events",
+                        id = format_args!("{id:#010x}"),
+                        binding_ptr = format_args!("{binding_ptr:#x}"),
+                        entry = format_args!("{entry:#x}"),
+                        entry_vtable = format_args!("{entry_vtable:#x}"),
+                        "resolve_active_sources BINDING INSPECTION"
+                    );
+                }
+            }
+            None => {
+                tracing::warn!(
+                    target: "keyboard_events",
+                    id = format_args!("{id:#010x}"),
+                    "resolve_active_sources MENU ACTION NOT FOUND"
+                );
+            }
+        }
+    }
     for &id in actions {
         let Some(action) = (0..count)
             .map(|i| array + i * 0x160)
@@ -791,6 +842,11 @@ fn resolve_active_sources(base: usize, actions: &[u32]) -> Option<(u32, Vec<(u32
             read32(desc + 4) as usize
         };
         if rec_count == 0 {
+            tracing::debug!(
+                target: "keyboard_events",
+                id = format_args!("{id:#010x}"),
+                "resolve_native_sources SKIP: NO BINDING RECORDS"
+            );
             continue;
         }
         let is_chord = read(entry) == base + CHORD_ENTRY_VTABLE;
@@ -800,15 +856,34 @@ fn resolve_active_sources(base: usize, actions: &[u32]) -> Option<(u32, Vec<(u32
             let rec = records + r * 12;
             let (source, flags) = (read32(rec), read32(rec + 8) & 0xff);
             if !(0x3000..=0x3013).contains(&source) {
+                tracing::debug!(
+                    target: "keyboard_events",
+                    id = format_args!("{id:#010x}"),
+                    record_index = r,
+                    source = format_args!("{source:#x}"),
+                    "resolve_native_sources RECORD SKIPPED: NOT A PAD SOURCE"
+                );
                 continue;
             }
             if out.iter().any(|&(s, _, _)| s == source) {
+                tracing::debug!(
+                    target: "keyboard_events",
+                    id = format_args!("{id:#010x}"),
+                    record_index = r,
+                    source = format_args!("{source:#x}"),
+                    "resolve_native_sources RECORD SKIPPED: DUPLICATE SOURCE"
+                );
                 continue;
             }
             let axis = is_axis(source);
             let value = if axis && flags == 1 { -1.0 } else { 1.0 };
             out.push((source, axis, value));
             if !is_chord {
+                tracing::debug!(
+                    target: "keyboard_events",
+                    id = format_args!("{id:#010x}"),
+                    "resolve_active_sources NORMAL BINDING: STOP AFTER FIRST VALID SOURCE"
+                );
                 break;
             }
         }
@@ -816,7 +891,7 @@ fn resolve_active_sources(base: usize, actions: &[u32]) -> Option<(u32, Vec<(u32
             tracing::debug!(
                 target: "keyboard_events",
                 action = format_args!("{id:#010x}"),
-                "SELECTED action for keyboard input"
+                "resolve_active_sources SELECTED action for keyboard input"
             );
             return Some((id, out));
         }
