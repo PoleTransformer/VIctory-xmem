@@ -218,7 +218,7 @@ fn note_bake_sources(frame: u64, n: [u64; BAKE_SOURCE_COUNTS]) {
         .collect();
     let stale = n[3] + n[4] + n[7] + n[5];
     if stale > 0 && SAID.fetch_add(1, Ordering::Relaxed) < 256 {
-        tracing::info!(
+        tracing::debug!(
             frame,
             sources = n[1],
             current = n[2],
@@ -232,7 +232,7 @@ fn note_bake_sources(frame: u64, n: [u64; BAKE_SOURCE_COUNTS]) {
         );
     }
     if all[0].is_power_of_two() {
-        tracing::info!(
+        tracing::debug!(
             bakes = all[0],
             sources = all[1],
             current = all[2],
@@ -328,7 +328,7 @@ pub(crate) fn in_place_indirect_line(frames: f64) {
             )
         })
         .collect();
-    tracing::info!(
+    tracing::debug!(
         "renderer port 1: indirect executions with arguments or count in place per frame: {:.0}, of them {:.0} clamped after every shader write before them; from {} ranges of 1 MiB, the busiest: {}",
         all as f64 / frames,
         alone as f64 / frames,
@@ -991,7 +991,7 @@ fn heap_buffer_pass(
     let seen = LOGGED.load(Ordering::Relaxed);
     if u64::from(views) > seen + seen / 2 {
         LOGGED.store(u64::from(views), Ordering::Relaxed);
-        tracing::info!(
+        tracing::debug!(
             slots = slots.len(),
             views,
             copies = spans.len(),
@@ -1549,7 +1549,7 @@ impl State {
             for (depth, _) in &late {
                 // SAFETY: a live texture.
                 let d = unsafe { depth.texture.GetDesc() };
-                tracing::info!(
+                tracing::debug!(
                     pipeline = format_args!("{:#x}", self.pipeline),
                     depth = format_args!(
                         "{}x{}x{} format {}",
@@ -3150,7 +3150,7 @@ impl State {
                 let [slots, due, ..] = HEAP_TEXTURES_QUEUE
                     .each_ref()
                     .map(|c| c.load(Ordering::Relaxed));
-                tracing::info!(
+                tracing::debug!(
                     frame,
                     bakes = n,
                     queued_at_the_last_pass = slots,
@@ -3677,7 +3677,7 @@ impl State {
                 }
                 let n = HEAP_TEXTURES_REUPLOADED_FULL.fetch_add(1, Ordering::Relaxed) + 1;
                 if n == 1 || n.is_multiple_of(500) {
-                    tracing::info!(
+                    tracing::debug!(
                         so_far = n,
                         slot = index,
                         "a texture already on the card is brought up to date although the card has no room for new ones"
@@ -4916,7 +4916,7 @@ impl State {
                     .filter(|(_, n)| *n > 0)
                     .map(|(c, n)| format!("{}={n}", c.1))
                     .collect();
-                tracing::info!(
+                tracing::debug!(
                     frame = census.0,
                     main_pass_draws = draws,
                     rectangles = rects.len(),
@@ -6136,7 +6136,7 @@ fn builder_burst(nanos: u64) {
             std::array::from_fn(|k| BURST_PARTS[k].swap(0, Ordering::Relaxed) as f64 / 1e6);
         let waited = crate::memory::waited();
         if n >= 500 {
-            tracing::info!(
+            tracing::debug!(
                 "builder burst: frame {was}: {n} dispatches of the structure builder, {:.1} ms recording them ({:.1} binding in all the frame's dispatches, {:.1} of that making memory by address ready, {:.1} of that waiting for its lock; {:.1} noting them for diagnostics)",
                 spent as f64 / 1e6,
                 parts[0],

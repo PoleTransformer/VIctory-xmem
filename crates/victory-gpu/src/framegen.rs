@@ -945,7 +945,7 @@ impl PresentTiming {
         } else {
             self.displayed = None;
         }
-        tracing::info!(
+        tracing::debug!(
             frame,
             rendered = self.rendered,
             status = status.0,

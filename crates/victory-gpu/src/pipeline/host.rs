@@ -787,7 +787,7 @@ impl HostPipeline {
                     return None;
                 }
             };
-            tracing::info!(?shaders, "host pipeline");
+            tracing::debug!(?shaders, "host pipeline");
             crate::host::name(&pso, || format!("{shaders:?}"));
             #[cfg(feature = "diagnostics")]
             crate::host::tiles::named(windows::core::Interface::as_raw(&pso) as usize, true, &format!("{shaders:?}"));
@@ -850,7 +850,7 @@ impl HostPipeline {
                     return None;
                 }
             };
-            tracing::info!(?shaders, "host mesh pipeline");
+            tracing::debug!(?shaders, "host mesh pipeline");
             crate::host::name(&pso, || format!("{shaders:?}"));
             #[cfg(feature = "diagnostics")]
             crate::host::tiles::named(windows::core::Interface::as_raw(&pso) as usize, false, &format!("{shaders:?}"));
@@ -969,7 +969,7 @@ impl HostPipeline {
                 return None;
             }
         };
-        tracing::info!(?shaders, "host pipeline");
+        tracing::debug!(?shaders, "host pipeline");
         crate::host::name(&pso, || format!("{shaders:?}"));
         #[cfg(feature = "diagnostics")]
         crate::host::tiles::named(windows::core::Interface::as_raw(&pso) as usize, false, &format!("{shaders:?}"));
