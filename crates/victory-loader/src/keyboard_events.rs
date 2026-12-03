@@ -831,7 +831,7 @@ fn resolve_active_sources(base: usize, actions: &[u32]) -> Option<(u32, Vec<(u32
             );
             continue;
         };
-        if read32(action + 0x158) & 2 == 0 || read32(action + 4) == 0 || read(action + 8) == 0 {
+        if !(read32(action + 0x158) & 2 != 0 || read32(action + 0x158) & 8 != 0) || read32(action + 4) == 0 || read(action + 8) == 0 {
             continue;
         }
         let entry = read(read(action + 8));
