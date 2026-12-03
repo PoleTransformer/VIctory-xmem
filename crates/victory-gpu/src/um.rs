@@ -563,7 +563,7 @@ fn load() -> Option<Um> {
     for &physical in &devices[..count as usize] {
         let mut p: DeviceProperties = unsafe { std::mem::zeroed() };
         unsafe { properties(physical, &mut p) };
-        if p.vendor == 0x1002 && p.kind == 2 {
+        if p.vendor == 0x1002 && (p.kind == 1 || p.kind == 2) {
             picked = Some(physical);
             break;
         }
