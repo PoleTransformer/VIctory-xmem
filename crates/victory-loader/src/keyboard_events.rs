@@ -925,13 +925,63 @@ fn is_in_menu(base: usize) -> bool {
     let array = read(base + ACTION_ARRAY);
 
     if count == 0 || array == 0 {
+        tracing::debug!(
+            target: "keyboard_events",
+            base = format_args!("{base:#x}"),
+            count,
+            array = format_args!("{array:#x}"),
+            "is_in_menu invalid action array"
+        );
         return false;
     }
 
-    (0..count)
-        .map(|i| array + i * 0x160)
-        .find(|&a| read32(a + 0x128) == PLAY_ACTION)
-        .is_some_and(|a| read32(a + 0x158) & 2 == 0)
+    let mut play_found = false;
+    let mut play_result = false;
+
+    for i in 0..count {
+        let a = array + i * 0x160;
+        let id = read32(a + 0x128);
+        let state = read32(a + 0x158);
+
+        if id == PLAY_ACTION {
+            play_found = true;
+            play_result = !(state & 0x2 != 0);
+
+            tracing::trace!(
+                target: "keyboard_events",
+                index = i,
+                id = format_args!("{id:#010x}"),
+                state = format_args!("{state:#010x}"),
+                bit_1 = state & 0x2 != 0,
+                bit_3 = state & 0x8 != 0,
+                result = play_result,
+                "is_in_menu PLAY ACTION"
+            );
+        }
+
+        if MENU_ACTIONS.contains(&id) {
+            tracing::trace!(
+                target: "keyboard_events",
+                index = i,
+                action = format_args!("{a:#x}"),
+                id = format_args!("{id:#010x}"),
+                state = format_args!("{state:#010x}"),
+                active = state & 0x2 != 0,
+                bit_3 = state & 0x8 != 0,
+                "is_in_menu NAVIGATION ACTION"
+            );
+        }
+    }
+
+    tracing::trace!(
+        target: "keyboard_events",
+        play_found,
+        play_result,
+        count,
+        "is_in_menu scan complete"
+    );
+
+    play_found && play_result
 }
 
 /// A key event, as the action it stands for: of the key's actions, the first the title has active
