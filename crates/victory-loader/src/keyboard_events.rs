@@ -952,7 +952,7 @@ const CHORD_ENTRY_VTABLE: usize = 0x65b_4e00;
 /// Plane-specific actions that the title may keep flagged active across all vehicles.
 /// Gated by [`in_plane_now`] so `A`/`D`/`I`/`J`/`K`/`L` only trigger them in planes, never in
 /// cars, bikes, boats, helicopters, or on foot.
-const PLANE_ONLY_ACTIONS: [u32; 8] = [
+const PLANE_ONLY_ACTIONS: [u32; 9] = [
     joaat("INPUT_VEH_PLANE_YAW_LEFT"),
     joaat("INPUT_VEH_PLANE_YAW_RIGHT"),
     joaat("INPUT_VEH_PLANE_ROLL_LEFT_ONLY"),
@@ -961,6 +961,7 @@ const PLANE_ONLY_ACTIONS: [u32; 8] = [
     joaat("INPUT_VEH_PLANE_PITCH_UP_ONLY"),
     joaat("INPUT_VEH_PLANE_PITCH_DOWN_ONLY"),
     joaat("INPUT_VEH_PLANE_PITCH_UD"),
+    joaat("INPUT_VEH_FLY_UNDERCARRIAGE"), // might not be the right joaat hash for landing gear, needs further investigation
 ];
 
 const INPUT_VEHICLE_MELEE: u32 = joaat("INPUT_VEHICLE_MELEE");
@@ -1108,6 +1109,19 @@ unsafe fn translate(me: &Relay, e: &Event) {
     }
     let base = IMAGE.load(Ordering::Relaxed);
     let in_menu = in_menu_now(base) && !IN_WHEEL.load(Ordering::Relaxed);
+    let in_plane = in_plane_now(base);
+
+    if in_plane && key == b'G' as u32 && matches!(e.kind, 7 | 11) { //temporary patch to get landing gear to function, gate via in_plane
+        let ev = Event {
+            source: 0x300a << 8 | PAD_INDEX,
+            kind: e.kind,                 // 7 pressed, 11 released
+            extra: 0,
+            value: if e.kind == 7 { 1.0 } else { 0.0 },
+        };
+        unsafe { (me.handler)(me.object, &ev) };
+        tracing::info!(target: "keyboard_events", kind = e.kind, "TRIGGER LANDING GEAR");
+        return;
+    }
     // In play the arrow keys are the stand-in pad's d-pad ([`arrows_are_dpad`]);
     // one pressed in a menu is still released below.
     if e.kind == 7 && !in_menu && arrows_are_dpad() && ARROWS.contains(&key) {
