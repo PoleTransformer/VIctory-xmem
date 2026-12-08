@@ -233,7 +233,7 @@ fn last_visible_cell() -> &'static AtomicU8 {
 }
 
 /// `CORNER_RIGHT | CORNER_BOTTOM` bits; 0 is top-left.
-static CORNER: AtomicU8 = AtomicU8::new(0);
+static CORNER: AtomicU8 = AtomicU8::new(1);
 
 /// `F3` +/- steps from the default size, one pixel of character width each.
 static SCALE_STEPS: AtomicI32 = AtomicI32::new(0);
